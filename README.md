@@ -1,8 +1,10 @@
 # zclient
 
-Windows 桌面视频客户端，连接 zweb-server 使用：登录后看平台下的通道，做实时预览、云台控制、录像回放。
+zeroo vision 的 Windows 桌面视频客户端，连接 zweb-server 使用。
 
-视频由 libmpv 直接连媒体引擎（ZMS 分发 / ZCS 存储）播放，平台只走信令和控制，不搬运视频。
+## 做什么的
+
+登录平台后看平台下的通道，做实时预览、云台控制、录像回放。视频由 libmpv 直接连媒体引擎（ZMS 分发 / ZCS 存储）播放，平台只走信令和控制，不搬运视频。
 
 ## 有什么
 
@@ -13,7 +15,15 @@ Windows 桌面视频客户端，连接 zweb-server 使用：登录后看平台�
 - 抓图、本地 MP4 录制（默认无损 remux，可选烧录水印）、屏显水印
 - 画面调节：亮度 / 对比度 / 饱和度 / 色相、去隔行、硬解（d3d11va / cuda / dxva2）
 
-## 编译
+## 优势
+
+- 原生 Windows 客户端（Qt + libmpv），支持硬解和画面调节
+- 预览、回放直连媒体引擎，平台不中转，延迟低
+- 云端录像和设备本地录像（GB28181、ONVIF Profile G）同一个回放界面，不用切工具
+- 多宫格 1×1 到 4×4 / 1+5，点通道自动占格
+- 抓图、本地录制、水印、画面调节都在本地完成
+
+## 怎么编译
 
 只支持 Windows x64。
 
@@ -31,7 +41,7 @@ build.bat
 
 脚本会做四件事：qmake + nmake 编译到 `build\`，exe 拷到 `zclient\`，windeployqt 拷 Qt 运行时，再拷 `3rdpart\mpv-sdk\bin\x64\*.dll`。产物是 `zclient\zclient.exe`，整个 `zclient\` 目录可以直接拷到别的机器运行。
 
-## 运行
+## 怎么用
 
 ```bat
 zclient\zclient.exe
