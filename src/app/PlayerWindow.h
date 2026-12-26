@@ -65,6 +65,8 @@ signals:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    // 关窗退出时先通知平台停止回放，避免服务端回放会话/拉流代理泄漏。
+    void closeEvent(QCloseEvent *event) override;
 
 private slots:
     void openSettings();
@@ -223,6 +225,8 @@ private:
     qlonglong m_pbPendingRecordId = 0;
     qint64 m_pbPendingTargetMs = 0;
     void issuePbStart();
+    // 发出停止回放请求并清本地回放状态（退出登录/登录过期/关窗共用）。
+    void stopPlaybackIfActive();
 };
 
 } // namespace zp

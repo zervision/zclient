@@ -54,10 +54,13 @@
 #include <QTimeEdit>
 #include <QAbstractSpinBox>
 #include <QComboBox>
+#include <QCloseEvent>
 #include <QDate>
 #include <QDateTime>
 #include <QDir>
 #include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QThread>
 #include <QTime>
 #include <QWidget>
 #include <limits>
@@ -296,6 +299,7 @@ void PlayerWindow::buildUi()
     auto *userMenu = new QMenu(userBtn);
     auto *logoutAct = userMenu->addAction(tr("退出登录"));
     connect(logoutAct, &QAction::triggered, this, [this]() {
+        stopPlaybackIfActive();
         if (m_grid) m_grid->stopAll();
         emit logoutRequested();
     });
@@ -1278,8 +1282,39 @@ void PlayerWindow::onRetryRequested(const ChannelRef &ch)
 void PlayerWindow::onSessionExpired()
 {
     toastError(tr("登录已过期，请重新登录"));
+    stopPlaybackIfActive();
     if (m_grid) m_grid->stopAll();
     emit logoutRequested();
+}
+
+// 关窗即退出应用：先同步等 stop 请求发完并返回，别让进程先退出把请求丢了。
+void PlayerWindow::closeEvent(QCloseEvent *event)
+{
+    if (m_api && m_pbChannel.isValid() && m_pbRecordId > 0) {
+        bool stopped = false;
+        const QMetaObject::Connection conn = connect(
+            m_api, &IPlatformApi::playbackStopped, this,
+            [&stopped](const ChannelRef &, qlonglong) { stopped = true; });
+        m_api->stopPlayback(m_pbChannel, m_pbRecordId);
+        m_pbRecordId = 0;
+        QElapsedTimer timer;
+        timer.start();
+        while (!stopped && timer.elapsed() < 600) {
+            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 20);
+            if (!stopped) QThread::msleep(10);
+        }
+        disconnect(conn);
+    }
+    QMainWindow::closeEvent(event);
+}
+
+void PlayerWindow::stopPlaybackIfActive()
+{
+    if (m_api && m_pbChannel.isValid() && m_pbRecordId > 0) {
+        m_api->stopPlayback(m_pbChannel, m_pbRecordId);
+        m_pbRecordId = 0;
+    }
+    m_pbPendingStart = false;
 }
 
 void PlayerWindow::onError(const QString &scope, const QString &message)
