@@ -60,3 +60,7 @@ exe 同目录的 `zclient.ini` 是本地配置：日志、RTSP 传输方式、�
 - `src/player/` 视频宫格与播放窗格（libmpv 封装）
 - `src/config/`、`src/ui/`、`src/resources/` 配置、界面与资源
 - `conf/zclient.ini` 配置模板；`3rdpart/mpv-sdk/` 播放内核 SDK
+
+## 许可
+
+MIT，见 [LICENSE](LICENSE)。Copyright (c) 2026 chenqianwu (Zeroo Vision)。
