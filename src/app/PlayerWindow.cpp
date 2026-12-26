@@ -681,11 +681,7 @@ void PlayerWindow::buildUi()
                 [this, speed](int idx) {
                     const double rate = speed->itemData(idx, Qt::UserRole)
                                             .toDouble();
-                    if (VideoTile *t = m_pbGrid ? m_pbGrid->activeTile() : nullptr) {
-                        if (IMediaPlayer *p = t->player()) {
-                            p->setSpeed(rate > 0 ? rate : 1.0);
-                        }
-                    }
+                    applyPlaybackSpeed(rate > 0 ? rate : 1.0);
                 });
         for (int i = 0; i < speed->count(); ++i) {
             speed->setItemData(i, speed->itemText(i).remove(QStringLiteral("x")).toDouble(),
@@ -1698,6 +1694,55 @@ void PlayerWindow::onPbSeek(qint64 absMs)
     seekPlayback(absMs, true);
 }
 
+// 回放地址附带宽倍速：mpv/ffmpeg 的 RTSP demuxer 不会发 Scale 头，服务端从 URL
+// 的 ?speed= 取倍速（zms 点播分支解析，与 Scale 头同一条出站时钟）。倍速 1.0
+// 不拼参数，保持原地址不变。
+static QUrl playbackUrlWithSpeed(const QUrl &url, double speed)
+{
+    if (!url.isValid() || speed <= 0.0 || qFuzzyCompare(speed, 1.0)) {
+        return url;
+    }
+    QString s = url.toString(QUrl::FullyEncoded);
+    s += (s.contains(QLatin1Char('?')) ? QLatin1Char('&') : QLatin1Char('?'));
+    s += QStringLiteral("speed=") + QString::number(speed, 'g', 4);
+    return QUrl(s);
+}
+
+void PlayerWindow::applyPlaybackSpeed(double rate)
+{
+    rate = rate > 0.0 ? rate : 1.0;
+    const bool changed = qAbs(rate - m_pbSpeed) > 1e-6;
+    m_pbSpeed = rate;
+
+    IMediaPlayer *p = nullptr;
+    if (VideoTile *t = m_pbGrid ? m_pbGrid->activeTile() : nullptr) {
+        p = t->player();
+    }
+    if (p) {
+        // 播放器时钟与服务端出站倍速同值：服务端 N 倍速送，mpv 也按 N 倍速播，
+        // 到达与消费对齐，缓存不再被抽干（纯 mpv 本机倍速对 1x 实时流只会卡）。
+        p->setSpeed(rate);
+    }
+    if (!changed || m_pbRecordId <= 0 || !p) {
+        return;   // 未在回放：只记住倍速，下一次起播由 URL 参数生效
+    }
+    if (m_pbPendingStart) {
+        return;   // 已在 stop→start 途中：等起播回来时按新 m_pbSpeed 拼地址生效
+    }
+    // 服务端倍速只在 PLAY 时从 URL 读入（mpv 不能中途发 Scale），所以按当前绝对
+    // 位置重起一次会话：走既有 stop→start 流程，新地址带 speed= 从当前位置续播。
+    double posSec = p->position();
+    if (posSec < 0.0) {
+        posSec = m_pbLastRealPos;
+    }
+    if (posSec < 0.0) {
+        posSec = 0.0;
+    }
+    const qint64 curAbs = m_pbSegStart + qint64(posSec * 1000.0);
+    qInfo().noquote() << "[playback] 切换倍速" << rate << "x 重起会话 posMs=" << curAbs;
+    seekPlayback(curAbs, true);
+}
+
 void PlayerWindow::onPlaybackStarted(const ChannelRef &ch, qlonglong recordId,
                                      const QUrl &url, const QString &transport,
                                      qint64 segStartMs, qint64 segDurationMs)
@@ -1723,10 +1768,18 @@ void PlayerWindow::onPlaybackStarted(const ChannelRef &ch, qlonglong recordId,
     m_pbRef.resourceId = m_pbChannel.resourceId + QStringLiteral("@playback");
     m_pbRef.channelId = m_pbChannel.channelId + QStringLiteral("@playback");
     const QString name = m_channelNames.value(m_pbChannel.key(), m_pbChannel.channelId);
+    const QUrl playUrl = playbackUrlWithSpeed(url, m_pbSpeed);
     if (m_pbGrid) {
         // 复用回放瓦片：openStream 若发现同 key 的瓦片已存在，会直接在同一个
         // mpv 上 loadfile 新地址，而不是销毁重建（见 seekPlayback 的说明）。
-        m_pbGrid->openStream(m_pbRef, name, false, url, false);
+        m_pbGrid->openStream(m_pbRef, name, false, playUrl, false);
+    }
+    // mpv 时钟同步到当前倍速（新瓦片首次起播时也在此补上；loadfile 重置由
+    // MpvMediaPlayer 在 FILE_LOADED 里按期望倍速恢复）。
+    if (VideoTile *t = m_pbGrid ? m_pbGrid->activeTile() : nullptr) {
+        if (IMediaPlayer *p = t->player()) {
+            p->setSpeed(m_pbSpeed);
+        }
     }
     if (m_pbTimeline) {
         m_pbTimeline->setPosition(segStartMs);

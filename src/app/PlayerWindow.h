@@ -181,6 +181,10 @@ private:
     qint64 m_pbDayEnd = 0;
     qint64 m_pbSegStart = 0;               // 当前片段绝对起点（客户端起播位置）
     qint64 m_pbSegDur = 0;                 // 当前片段时长 ms（start 返回）
+    // 回放倍速：服务端按 URL ?speed= 出站（mpv 不发 RTSP Scale 头），mpv 时钟同步
+    // 设为同值；切倍速要按当前位置重起一次回放会话才能生效。
+    double m_pbSpeed = 1.0;
+    void applyPlaybackSpeed(double rate);
     // 回放时钟直接读播放器 time-pos，不再用墙钟假装前进。
     // 起播会话仍有 recordId / startMs 的概念（平台按绝对时间重定位）。
     double m_pbLastRealPos = -1.0;        // 上次 tick 读到的播放器位置（秒）

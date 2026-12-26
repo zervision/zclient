@@ -1028,6 +1028,7 @@ void MpvMediaPlayer::setSpeed(double speed)
         return;
     }
     double v = qBound(0.01, speed, 100.0);
+    m_desiredSpeed = v;
     mpv_set_property(m_holder->h, "speed", MPV_FORMAT_DOUBLE, &v);
 }
 
@@ -1196,6 +1197,12 @@ void MpvMediaPlayer::handleEvent(void *ev)
         // A freshly loaded file needs the settings re-applied: hwdec/vf are
         // read at load time, and an external subtitle must be re-added.
         applyVideoSettings();
+        // mpv 的 speed 是 per-file 选项：loadfile 会重置成 1.0，这里把期望倍速补回去
+        // （回放切段、倍速切换重起后仍保持用户选的倍速）。
+        if (!qFuzzyCompare(m_desiredSpeed, 1.0)) {
+            double v = m_desiredSpeed;
+            mpv_set_property(m_holder->h, "speed", MPV_FORMAT_DOUBLE, &v);
+        }
         emit started();
         emit durationChanged(duration());
         emit speedChanged(speed());

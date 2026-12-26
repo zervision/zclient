@@ -103,6 +103,9 @@ private:
     bool m_renderReady = false;  // mpv_render_context created
     QString m_pendingUrl;        // URL waiting for the render context
     QString m_currentUrl;        // URL of the stream currently loaded/open
+    // 期望播放倍速：mpv 的 speed 是 per-file 选项，loadfile 后会被重置，
+    // 记住期望值在 FILE_LOADED 时重新下发（回放切段/重起不丢倍速）。
+    double m_desiredSpeed = 1.0;
     bool m_recording = false;    // stream-record active
     QString m_recordPath;        // current recording target
     QProcess *m_ffmpeg = nullptr;    // 重编码/烧水印录制子进程
