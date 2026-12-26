@@ -1598,8 +1598,13 @@ void PlayerWindow::seekPlayback(qint64 absMs, bool fromTimeline)
     // 注意：这里不再 closeStream 销毁回放瓦片——保留同一个瓦片/mpv 实例，
     // 让它停在上一段最后一帧，等新地址回来后直接 loadfile 切换，避免
     // 「销毁重建 mpv」造成的整屏黑/闪。
-    if (oldRecordId > 0) {
-        m_api->stopPlayback(m_pbChannel, oldRecordId);
+    const bool needStop = oldRecordId > 0;
+    if (needStop) {
+        // 先等 stop 请求返回（playbackStopped）再发 start：两个请求并发到服务端时，
+        // stop 的兜底回收会按流名把刚起来的新回放关掉（回放流启动超时）。
+        m_pbPendingStart = true;
+        m_pbPendingRecordId = seg->recordId;
+        m_pbPendingTargetMs = target;
     }
     // 抓住当前这一帧盖在画面上，挡住新流加载/解码期间的黑帧（切片段过渡）。
     if (m_pbGrid) {
@@ -1627,7 +1632,30 @@ void PlayerWindow::seekPlayback(qint64 absMs, bool fromTimeline)
             m_pbGrid->showLoadingPlaceholder(ref, name);
         }
     }
+    if (needStop) {
+        m_api->stopPlayback(m_pbChannel, oldRecordId);
+        // stop 请求异常/无响应时兜底：1.2s 后照常起播，不把用户卡死在等待态。
+        QTimer::singleShot(1200, this, [this] {
+            if (m_pbPendingStart) {
+                issuePbStart();
+            }
+        });
+        return;
+    }
     m_api->startPlayback(m_pbChannel, seg->recordId, target);
+}
+
+void PlayerWindow::issuePbStart()
+{
+    if (!m_pbPendingStart) {
+        return;
+    }
+    m_pbPendingStart = false;
+    const qlonglong recordId = m_pbPendingRecordId;
+    const qint64 target = m_pbPendingTargetMs;
+    m_pbPendingRecordId = 0;
+    m_pbPendingTargetMs = 0;
+    m_api->startPlayback(m_pbChannel, recordId, target);
 }
 
 void PlayerWindow::onPbSeek(qint64 absMs)
@@ -1859,6 +1887,10 @@ void PlayerWindow::onPlaybackStopped(const ChannelRef &ch, qlonglong recordId)
 {
     Q_UNUSED(ch)
     Q_UNUSED(recordId)
+    // seekPlayback 正在等旧会话停完：stop 返回后接着发起新的起播。
+    if (m_pbPendingStart) {
+        issuePbStart();
+    }
 }
 
 void PlayerWindow::snapshotActiveTile()

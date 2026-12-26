@@ -217,6 +217,12 @@ private:
     ChannelRef m_pbChannel;                   // 查询片段所用的通道
     ChannelRef m_pbRef;                       // 回放瓦片使用的合成 ref（与实时区分）
     qlonglong m_pbRecordId = 0;               // 当前回放片段 id
+    // 拖动/切段时先等 stopPlayback 返回再发 startPlayback：stop 与 start 并发打到
+    // 服务端时，stop 会把刚 INVITE 的新回放对话关掉，表现为“回放流启动超时”。
+    bool m_pbPendingStart = false;
+    qlonglong m_pbPendingRecordId = 0;
+    qint64 m_pbPendingTargetMs = 0;
+    void issuePbStart();
 };
 
 } // namespace zp
