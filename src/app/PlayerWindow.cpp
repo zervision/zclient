@@ -1284,6 +1284,19 @@ void PlayerWindow::onSessionExpired()
 
 void PlayerWindow::onError(const QString &scope, const QString &message)
 {
+    if (scope == QLatin1String("playbackStart")) {
+        // 起播失败：回放瓦片进失败态并显示平台原因，片段列表保留可重试。
+        if (m_pbGrid) {
+            ChannelRef ref = m_pbChannel;
+            ref.resourceId = m_pbChannel.resourceId + QStringLiteral("@playback");
+            ref.channelId = m_pbChannel.channelId + QStringLiteral("@playback");
+            if (m_pbGrid->contains(ref)) {
+                m_pbGrid->markFailed(ref, message.isEmpty() ? tr("回放失败") : message);
+            }
+        }
+        toastInfo(tr("回放失败，请重试"));
+        return;
+    }
     if (scope == QLatin1String("playback")) {
         // 查询失败不是严重错误：内容区给可重试空状态 + 状态栏轻提示。
         if (m_pbSegHeader) m_pbSegHeader->setText(tr("录像片段"));
@@ -1601,6 +1614,19 @@ void PlayerWindow::seekPlayback(qint64 absMs, bool fromTimeline)
     m_pbEndStallTicks = 0;
     if (m_pbTimer) m_pbTimer->stop();
     if (m_pbPlayBtn) { m_pbPlayBtn->setChecked(false); }
+    // 起播等待期间先给回放瓦片盖加载层（ONVIF 设备侧起播可能要几秒），
+    // 避免画面长时间空白被当成“没反应”。
+    if (m_pbGrid) {
+        ChannelRef ref = m_pbChannel;
+        ref.resourceId = m_pbChannel.resourceId + QStringLiteral("@playback");
+        ref.channelId = m_pbChannel.channelId + QStringLiteral("@playback");
+        if (m_pbGrid->contains(ref)) {
+            m_pbGrid->markConnecting(ref);
+        } else {
+            const QString name = m_channelNames.value(m_pbChannel.key(), m_pbChannel.channelId);
+            m_pbGrid->showLoadingPlaceholder(ref, name);
+        }
+    }
     m_api->startPlayback(m_pbChannel, seg->recordId, target);
 }
 

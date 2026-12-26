@@ -499,7 +499,7 @@ void WebPlatformApi::queryRecordings(const ChannelRef &ch, qint64 startMs, qint6
 void WebPlatformApi::startPlayback(const ChannelRef &ch, qlonglong recordId, qint64 startMs)
 {
     if (recordId <= 0) {
-        emit errorOccurred(QStringLiteral("playback"), tr("无效的录像片段"));
+        emit errorOccurred(QStringLiteral("playbackStart"), tr("无效的录像片段"));
         return;
     }
     const QJsonObject body{
@@ -509,14 +509,14 @@ void WebPlatformApi::startPlayback(const ChannelRef &ch, qlonglong recordId, qin
     m_http->postJson(api::urlClientChannelsChannelIdPlaybackStart(ch.resourceId), body,
         [this, ch, recordId](bool ok, const QJsonValue &data, const QString &msg, int) {
             if (!ok) {
-                emit errorOccurred(QStringLiteral("playback"),
-                                   msg.isEmpty() ? tr("云端回放起播失败") : msg);
+                emit errorOccurred(QStringLiteral("playbackStart"),
+                                   msg.isEmpty() ? tr("回放起播失败") : msg);
                 return;
             }
             const api::PlaybackStartResult res =
                 api::parsePlaybackStartResultFromJson(data.toObject());
             if (res.url.isEmpty()) {
-                emit errorOccurred(QStringLiteral("playback"), tr("平台未返回可用回放地址"));
+                emit errorOccurred(QStringLiteral("playbackStart"), tr("平台未返回可用回放地址"));
                 return;
             }
             // 平台可能返回 RTSP（rtsp://...?start=ms）、WebSocket-FLV 或
